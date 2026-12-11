@@ -3826,13 +3826,20 @@ async function renderDashboard(){
     const monthLabels=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
     const monthlyRevenue=Array(12).fill(0);
     const monthlyAusgaben=Array(12).fill(0);
+    const monthlyVerkaufskosten=Array(12).fill(0);   // Versand + Gebühren: mindern den Umsatz (blaue Linie)
+    const KAT_UMSATZMINDERND=['Versand','Gebühren'];
     buch.forEach(e=>{
         const d=new Date(e.datum);
         if(d.getFullYear()!==now.getFullYear())return;
-        if(e.typ==='einnahme') monthlyRevenue[d.getMonth()]+=Number(e.betrag)||0;
-        else if(e.typ==='ausgabe'&&!istWareneinkauf(e)) monthlyAusgaben[d.getMonth()]+=Number(e.betrag)||0;
+        const b=Number(e.betrag)||0;
+        if(e.typ==='einnahme') monthlyRevenue[d.getMonth()]+=b;
+        else if(e.typ==='ausgabe'&&!istWareneinkauf(e)){
+            monthlyAusgaben[d.getMonth()]+=b;
+            if(KAT_UMSATZMINDERND.includes(e.kategorie)) monthlyVerkaufskosten[d.getMonth()]+=b;
+        }
     });
     const monthlyProfit=monthlyRevenue.map((v,i)=>v-monthlyAusgaben[i]);
+    const monthlyNettoUmsatz=monthlyRevenue.map((v,i)=>v-monthlyVerkaufskosten[i]);
     const revCanvas=document.getElementById('dashRevenueChart');
     if(dashRevenueAnimId){cancelAnimationFrame(dashRevenueAnimId);dashRevenueAnimId=null;}
     if(revCanvas){
@@ -3847,8 +3854,8 @@ async function renderDashboard(){
         dashRevenueChartInstance=new Chart(revCanvas,{
             type:'line',
             data:{labels:monthLabels,datasets:[{
-                label:'Einnahmen',
-                data:monthlyRevenue,
+                label:'Umsatz (nach Versand & Gebühren)',
+                data:monthlyNettoUmsatz,
                 borderColor:'#3B82F6',
                 backgroundColor:grad,
                 borderWidth:2.5,
