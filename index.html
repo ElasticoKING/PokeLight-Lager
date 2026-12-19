@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>PokeLight - Inventar</title>
+    <title>PokeLight - Business Tool</title>
     <link rel="icon" type="image/png" href="https://i.imgur.com/bl9vMAE.png">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -870,7 +870,7 @@
             </div>
         </div>
         <h1>PokeLight</h1>
-        <p>Pokémon Inventar 📦</p>
+        <p>Business Tool 📦</p>
         <div id="userSelectStep">
             <div id="benutzerGruppeBtn" style="margin-bottom:1.5rem;">
                 <div style="display:flex;gap:0.8rem;">
@@ -4067,7 +4067,8 @@ window.abschliessenZaehlung=async function(){
 window.exportZaehllistePDF=async function(){
     const inventur=await loadData();
     if(inventur.length===0){showToast('⚠️ Keine Produkte im Lager!');return;}
-    const rows=[...inventur].sort((a,b)=>(a.kategorie||'').localeCompare(b.kategorie||'','de')||(a.name||'').localeCompare(b.name||'','de'));
+    const rows=[...inventur].sort((a,b)=>(a.name||'').localeCompare(b.name||'','de',{numeric:true,sensitivity:'base'}));
+    const LEER=10; // leere Zeilen für Funde, die nicht im Tool erfasst sind
     const { jsPDF } = window.jspdf;
     const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
     const ML=14, MR=14, MT=16, PH=297, CW=210-ML-MR;
@@ -4094,9 +4095,10 @@ window.exportZaehllistePDF=async function(){
     doc.autoTable({
         startY:y, margin:{left:ML,right:MR,bottom:18},
         head:[['#','Produkt','SKU','Kategorie','Bestand','Gezählt','Diff.','Bemerkung']],
-        body:rows.map((p,i)=>[i+1,p.name||'',p.sku||'',p.kategorie||'',String(Number(p.menge)||0),'','','']),
+        body:[...rows.map((p,i)=>[i+1,p.name||'',p.sku||'',p.kategorie||'',String(Number(p.menge)||0),'','','']),
+               ...Array.from({length:LEER},(_,k)=>[rows.length+k+1,'','','','','','',''])],
         foot:[['','Total','','',String(totalStk),'','','']],
-        theme:'grid', showFoot:'lastPage',
+        theme:'grid', showFoot:'lastPage', rowPageBreak:'avoid',
         headStyles:{fillColor:[243,244,246],textColor:[60,60,60],fontStyle:'bold',fontSize:7.5,cellPadding:2.5,lineColor:[200,200,200],lineWidth:0.2},
         bodyStyles:{fontSize:8,cellPadding:{top:3.2,bottom:3.2,left:2.5,right:2.5},textColor:[55,65,81],lineColor:[200,200,200],lineWidth:0.2,minCellHeight:9,valign:'middle'},
         footStyles:{fillColor:[245,245,245],fontStyle:'bold',fontSize:8.5,textColor:[17,24,39],lineColor:[200,200,200],lineWidth:0.2},
