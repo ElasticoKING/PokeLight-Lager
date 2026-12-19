@@ -4062,6 +4062,67 @@ window.abschliessenZaehlung=async function(){
     showToast(`✅ Zählung abgeschlossen — ${korrigiert} Produkt(e) korrigiert`);
 };
 
+
+// ==================== ZÄHLLISTE ALS PDF (zum Ausdrucken & Zählen von Hand) ====================
+window.exportZaehllistePDF=async function(){
+    const inventur=await loadData();
+    if(inventur.length===0){showToast('⚠️ Keine Produkte im Lager!');return;}
+    const rows=[...inventur].sort((a,b)=>(a.kategorie||'').localeCompare(b.kategorie||'','de')||(a.name||'').localeCompare(b.name||'','de'));
+    const { jsPDF } = window.jspdf;
+    const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+    const ML=14, MR=14, MT=16, PH=297, CW=210-ML-MR;
+    const firma='PokeLight KlG';
+    const jetzt=new Date();
+    const stand=jetzt.toLocaleString('de-CH',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    const totalStk=rows.reduce((s,p)=>s+(Number(p.menge)||0),0);
+
+    let y=MT;
+    doc.setFontSize(14);doc.setFont('helvetica','bold');doc.setTextColor(17,24,39);
+    doc.text(firma,ML,y);
+    doc.setFontSize(10);doc.text('Zählliste Inventur',ML+CW,y,{align:'right'});
+    doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(107,114,128);
+    doc.text(`Systembestand per ${stand}`,ML+CW,y+6,{align:'right'});
+    doc.text(`${rows.length} Produkte · ${totalStk} Stk im System`,ML,y+6);
+    y+=11;
+    doc.setDrawColor(220,220,220);doc.setLineWidth(0.3);doc.line(ML,y,ML+CW,y);
+    y+=8;
+    doc.setFontSize(8.5);doc.setTextColor(55,65,81);
+    doc.text('Gezählt von:',ML,y); doc.line(ML+20,y+0.8,ML+85,y+0.8);
+    doc.text('Datum:',ML+95,y); doc.line(ML+107,y+0.8,ML+CW,y+0.8);
+    y+=6;
+
+    doc.autoTable({
+        startY:y, margin:{left:ML,right:MR,bottom:18},
+        head:[['#','Produkt','SKU','Kategorie','Bestand','Gezählt','Diff.','Bemerkung']],
+        body:rows.map((p,i)=>[i+1,p.name||'',p.sku||'',p.kategorie||'',String(Number(p.menge)||0),'','','']),
+        foot:[['','Total','','',String(totalStk),'','','']],
+        theme:'grid', showFoot:'lastPage',
+        headStyles:{fillColor:[243,244,246],textColor:[60,60,60],fontStyle:'bold',fontSize:7.5,cellPadding:2.5,lineColor:[200,200,200],lineWidth:0.2},
+        bodyStyles:{fontSize:8,cellPadding:{top:3.2,bottom:3.2,left:2.5,right:2.5},textColor:[55,65,81],lineColor:[200,200,200],lineWidth:0.2,minCellHeight:9,valign:'middle'},
+        footStyles:{fillColor:[245,245,245],fontStyle:'bold',fontSize:8.5,textColor:[17,24,39],lineColor:[200,200,200],lineWidth:0.2},
+        columnStyles:{0:{cellWidth:8,textColor:[160,160,160]},1:{cellWidth:'auto'},2:{cellWidth:24,fontSize:7,textColor:[120,120,120]},3:{cellWidth:22,fontSize:7.5},4:{cellWidth:16,halign:'center',fontStyle:'bold'},5:{cellWidth:18},6:{cellWidth:13},7:{cellWidth:26}},
+        didParseCell:d=>{ if(d.section!=='body'&&d.column.index===4)d.cell.styles.halign='center'; }
+    });
+    y=doc.lastAutoTable.finalY+14;
+    if(y>PH-30){doc.addPage();y=MT+10;}
+    doc.setFontSize(8);doc.setFont('helvetica','normal');doc.setTextColor(75,85,99);
+    doc.setDrawColor(150,150,150);doc.setLineWidth(0.3);
+    doc.line(ML,y,ML+CW/2-5,y); doc.line(ML+CW/2+5,y,ML+CW,y);
+    doc.text('Unterschrift Zähler',ML,y+5); doc.text('Unterschrift Kontrolle',ML+CW/2+5,y+5);
+
+    const total=doc.getNumberOfPages();
+    for(let p=1;p<=total;p++){
+        doc.setPage(p);
+        doc.setDrawColor(200,200,200);doc.setLineWidth(0.3);doc.line(ML,PH-12,ML+CW,PH-12);
+        doc.setFontSize(7);doc.setFont('helvetica','normal');doc.setTextColor(150,150,150);
+        doc.text(`${firma} · Zählliste · Systembestand per ${stand}`,ML,PH-7);
+        doc.text(`Seite ${p} / ${total}`,ML+CW,PH-7,{align:'right'});
+    }
+    const d=jetzt.toISOString().slice(0,10);
+    doc.save(`PokeLight_Zaehlliste_${d}.pdf`);
+    await logActivity('Zählliste-PDF',`${rows.length} Produkte, ${totalStk} Stk im System`);
+};
+
 async function renderZaehlung(){
     const btnWrap=document.getElementById('zaehlungActionButtons');
     const content=document.getElementById('zaehlungContent');
@@ -4071,7 +4132,7 @@ async function renderZaehlung(){
     const verlauf=await loadZaehlungVerlauf();
 
     if(!_zaehlungCache){
-        btnWrap.innerHTML=`<button class="btn btn-primary" onclick="startZaehlung()">+ Neue Zählung starten</button>`;
+        btnWrap.innerHTML=`<button class="btn btn-secondary" onclick="exportZaehllistePDF()">🖨️ Zählliste (PDF)</button><button class="btn btn-primary" onclick="startZaehlung()">+ Neue Zählung starten</button>`;
         const grid=document.getElementById('zaehlungStatsGrid'); if(grid) grid.innerHTML='';
 
         let warnHtml='';
@@ -4097,6 +4158,7 @@ async function renderZaehlung(){
         const startDatum=new Date(_zaehlungCache.gestartetAm).toLocaleString('de-CH',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
         btnWrap.innerHTML=`
             <span style="font-size:0.8rem;color:rgba(255,255,255,0.4);align-self:center;margin-right:0.5rem;">Läuft seit ${startDatum} (${escapeHtml(_zaehlungCache.gestartetVon)})</span>
+            <button class="btn btn-secondary" onclick="exportZaehllistePDF()">🖨️ Zählliste (PDF)</button>
             <button class="btn btn-secondary" onclick="abbrechenZaehlung()">Abbrechen</button>
             <button class="btn btn-primary" onclick="abschliessenZaehlung()">✅ Zählung abschliessen</button>
         `;
